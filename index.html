@@ -44,7 +44,7 @@
             background:linear-gradient(90deg,#7FB5F0,#BFD9F7,#FFE9A8,#FFB37E,#FF7A6B); }
   #thermo-marker { position:absolute; top:-11px; font-size:30px; left:8%;
                    transform:translateX(-50%); transition:left .6s ease; }
-  #board { display:grid; grid-template-columns:repeat(6,1fr); gap:8px;
+  #board { display:grid; grid-template-columns:repeat(7,1fr); gap:8px;
            background:#F3E9D4; border-radius:16px; padding:12px; }
   .cell { position:relative; aspect-ratio:1/1; border-radius:12px; background:#FBF3E2;
           border:2px solid #EADFC8; font-family:inherit; cursor:pointer;
@@ -66,7 +66,7 @@
 </head>
 <body>
   <h1>💎 おたからさがし</h1>
-  <p class="sub">A3マットの24マスのどこかに、おたからがひとつ。色と音をたよりにさがせ！ ｜ <a href="https://github.com/uzuchan/toio-takara-hunt">GitHub</a></p>
+  <p class="sub">A3マットの35マス（よこ7×たて5）のどこかに、おたからがひとつ。色と音をたよりにさがせ！ ｜ <a href="https://github.com/uzuchan/toio-takara-hunt">GitHub</a></p>
 
   <div class="card">
     <h2>📖 あそびかた（かんたん3ステップ）</h2>
@@ -126,17 +126,17 @@ const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// ── A3マット・24マス盤面（ともだちすごろくと同じレイアウト）──
+// ── A3マット・35マス盤面（すごろくの蛇行レイアウトを7×5に拡張）──
 const MAT = { xMin: 98, yMin: 142, xMax: 402, yMax: 358 };
-const COLS = 6, ROWS = 4, N_CELLS = COLS * ROWS;
+const COLS = 7, ROWS = 5, N_CELLS = COLS * ROWS;   // 横7×縦5 = 35マス
 const CELL_W = (MAT.xMax - MAT.xMin) / COLS;
 const CELL_H = (MAT.yMax - MAT.yMin) / ROWS;
 const MAXD = Math.hypot(COLS - 1, ROWS - 1);          // マスどうしの最大きょり
 
 // 目じるし（ランドマーク）。ヒント①で使う
-const MARKS = { 0:'🏁', 2:'🌷', 5:'🎵', 8:'🐟', 11:'🍎', 14:'🌳', 17:'⛰️', 20:'🌙' };
+const MARKS = { 0:'🏁', 3:'🌷', 7:'🎵', 11:'🐟', 15:'🍎', 19:'🌳', 23:'⛰️', 27:'🌙', 31:'⭐' };
 
-function cellRC(p) {   // すごろくの蛇行ならび: 0=左下 → 23=左上
+function cellRC(p) {   // すごろくの蛇行ならび: 0=左下 → 34=右上（5段なので終点は右）
   const rb = Math.floor(p / COLS), row = ROWS - 1 - rb, w = p % COLS;
   return { col: rb % 2 === 0 ? w : COLS - 1 - w, row };
 }
@@ -162,8 +162,8 @@ const DIFFS = {
             desc: '色/音/ことば（ほうがくつき）ぜんぶでヒント ・ 💡なんどでも' },
   normal: { label: '🙂 ふつう',   led: true,  words: false, hints: 2, moves: Infinity,
             desc: '色と音だけでヒント ・ 💡2かいまで' },
-  hard:   { label: '😈 むずかしい', led: false, words: false, hints: 1, moves: 8,
-            desc: '音だけ（LEDなし）・ 💡1かい ・ 8手いないにみつけて！' },
+  hard:   { label: '😈 むずかしい', led: false, words: false, hints: 1, moves: 10,
+            desc: '音だけ（LEDなし）・ 💡1かい ・ 10手いないにみつけて！' },
 };
 let diffKey = 'normal';
 
@@ -356,8 +356,8 @@ function start() {
 function heatOf(dist) { return 1 - dist / MAXD; }
 function tempWord(dist) {
   if (dist <= 1.5) return ['🔥 めちゃくちゃ あつい！！', 'すごくあついよ！'];
-  if (dist <= 2.5) return ['☀️ あつい！', 'あついよ！'];
-  if (dist <= 3.8) return ['🌤 ちょっと あたたかい', 'ちょっとあたたかいかも'];
+  if (dist <= 3)   return ['☀️ あつい！', 'あついよ！'];
+  if (dist <= 4.5) return ['🌤 ちょっと あたたかい', 'ちょっとあたたかいかも'];
   return ['❄️ つめたい…', 'つめたーい'];
 }
 function dirWord(from) {
@@ -432,7 +432,8 @@ function giveHint() {
   if (hintIdx === 0) {
     text = MARKS[goal] ? 'おたからは 目じるし（え）のあるマス！' : 'おたからは なにもない マス！';
   } else if (hintIdx === 1) {
-    text = cellRC(goal).row <= 1 ? 'おたからは うえ半分（うえ2だん）！' : 'おたからは した半分（した2だん）！';
+    const gr = cellRC(goal).row;
+    text = gr <= 1 ? 'おたからは うえの2だん！' : gr >= 3 ? 'おたからは したの2だん！' : 'おたからは まんなかの だん！';
   } else {
     let best = null;
     for (const [q, dist] of visited) if (best === null || dist < visited.get(best)) best = q;
