@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>おたからさがし（すごろくマップ）</title>
+<style>
+  :root { --bg:#FDF6EC; --ink:#4A3F35; --gold:#E8A33D; --blue:#59C1E8; --sub:#9A8C7E; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif; background:var(--bg);
+         color:var(--ink); max-width:880px; margin:0 auto; padding:26px 16px 70px; }
+  h1 { font-size:26px; letter-spacing:1px; }
+  .sub { color:var(--sub); font-size:13px; margin:4px 0 18px; }
+  .sub a { color:var(--blue); }
+  .card { background:#fff; border-radius:20px; padding:20px 22px; margin-bottom:16px;
+          box-shadow:0 6px 20px rgba(74,63,53,.09); }
+  h2 { font-size:16px; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  .step { background:#FBF3E2; border-radius:14px; padding:14px 16px; font-size:13px; line-height:1.9; }
+  .step b { display:block; font-size:14px; margin-bottom:4px; }
+  .setup-note { margin-top:12px; font-size:12.5px; color:var(--sub); line-height:2; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .idbox { width:56px; font-family:Menlo,monospace; font-size:15px; text-align:center;
+           border:2px solid #E8D9C0; border-radius:8px; padding:8px 4px; }
+  .btn { border:none; border-radius:999px; padding:11px 20px; font-size:14px; font-family:inherit;
+         cursor:pointer; color:#fff; background:var(--gold); box-shadow:0 2px 0 rgba(0,0,0,.12); }
+  .btn:active { transform:translateY(2px); box-shadow:none; }
+  .btn:disabled { opacity:.4; cursor:default; }
+  .btn.blue { background:var(--blue); }
+  .btn.big { font-size:16px; padding:13px 30px; }
+  .btn.ghost { background:#C9BBAA; font-size:12.5px; padding:8px 14px; }
+  .role { font-size:12.5px; color:var(--sub); }
+  .pills { display:flex; gap:8px; flex-wrap:wrap; }
+  .pill { border:2px solid #E8D9C0; background:#fff; color:var(--ink); border-radius:999px;
+          padding:9px 16px; font-size:14px; font-family:inherit; cursor:pointer; }
+  .pill.on { border-color:var(--gold); background:#FFF3DC; font-weight:bold; }
+  #diff-desc { font-size:12.5px; color:var(--sub); margin-top:6px; min-height:18px; }
+  #big { text-align:center; margin:6px 0 14px; }
+  #big-char { font-size:64px; font-weight:bold; line-height:1.15; min-height:74px; }
+  #big-temp { font-size:15px; color:var(--sub); min-height:22px; }
+  #msg { text-align:center; font-size:15px; min-height:24px; margin-bottom:6px; }
+  #buddy-msg { text-align:center; font-size:12.5px; color:var(--sub); min-height:20px; margin-top:10px; }
+  #thermo { position:relative; height:26px; border-radius:999px; margin:10px 6px 22px;
+            background:linear-gradient(90deg,#7FB5F0,#BFD9F7,#FFE9A8,#FFB37E,#FF7A6B); }
+  #thermo-marker { position:absolute; top:-11px; font-size:30px; left:8%;
+                   transform:translateX(-50%); transition:left .6s ease; }
+  #board { display:grid; grid-template-columns:repeat(6,1fr); gap:8px;
+           background:#F3E9D4; border-radius:16px; padding:12px; }
+  .cell { position:relative; aspect-ratio:1/1; border-radius:12px; background:#FBF3E2;
+          border:2px solid #EADFC8; font-family:inherit; cursor:pointer;
+          display:flex; flex-direction:column; align-items:center; justify-content:center;
+          gap:2px; transition:transform .1s, background .3s; }
+  .cell:hover { transform:translateY(-2px); }
+  .cell .ico { font-size:22px; line-height:1; min-height:24px; }
+  .cell .num { position:absolute; right:6px; top:4px; font-size:10px; color:#B7A893; }
+  .cell .chk { position:absolute; left:6px; top:4px; font-size:11px; }
+  .cell.cur { outline:3px solid var(--gold); animation:pulse 1s infinite; }
+  .cell.goal { background:#FFE9A8 !important; border-color:var(--gold); }
+  @keyframes pulse { 50% { transform:scale(1.05); } }
+  #stats { display:flex; justify-content:center; gap:22px; font-size:13px; color:var(--sub);
+           margin-top:14px; flex-wrap:wrap; align-items:center; }
+  .cf { position:fixed; top:-24px; width:10px; height:14px; border-radius:3px; z-index:99;
+        animation-name:fall; animation-timing-function:linear; animation-fill-mode:forwards; }
+  @keyframes fall { to { transform:translateY(112vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+  <h1>💎 おたからさがし</h1>
+  <p class="sub">A3マットの24マスのどこかに、おたからがひとつ。色と音をたよりにさがせ！ ｜ <a href="https://github.com/uzuchan/toio-takara-hunt">GitHub</a></p>
+
+  <div class="card">
+    <h2>📖 あそびかた（かんたん3ステップ）</h2>
+    <div class="steps">
+      <div class="step"><b>1️⃣ マットをひろげる</b>
+        A3簡易プレイマットをつくえに。カードのじゅんびは いらないよ。キューブをのせるだけ！</div>
+      <div class="step"><b>2️⃣ のせて さがす</b>
+        「▶はじめる」のあと、キューブをすきなマスへ（もちあげてOK・じゆうにうごかそう）。
+        おたからに ちかいと 🔥あつい（あか・はやい音）、とおいと ❄️つめたい（あお・ひくい音）。</div>
+      <div class="step"><b>3️⃣ みつけたら クリア！</b>
+        おたからのマスにのれたら、アイネ・クライネのごほうびえんそう🎻 すくない手数でみつけてね！</div>
+    </div>
+    <p class="setup-note">
+      🤖 <b>おうえんキューブ（h4i）</b>もマットにのせると、💡ヒントのとき<b>おたからのほうへ すこしあるいて</b>方向をおしえてくれるよ。
+      おなかのカメラでマットのそとに出たことに気づいたら、<b>じぶんでマットにもどってくる</b>！<br>
+      💡 じっきがなくても、下のマスを<b>クリック</b>すれば同じルールであそべるよ。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>🎚 せってい</h2>
+    <div class="row">
+      <span>🔎</span><input id="id-you" class="idbox" value="954">
+      <button id="btn-you" class="btn blue">つなぐ</button>
+      <span class="role">さがすキューブ（てでマスにのせる）</span>
+    </div>
+    <div class="row">
+      <span>🤖</span><input id="id-buddy" class="idbox" value="h4i">
+      <button id="btn-buddy" class="btn blue">つなぐ</button>
+      <span class="role">おうえんキューブ（ヒントで方向をおしえる・なくてもOK）</span>
+    </div>
+    <div class="row" style="margin-top:14px"><div class="pills" id="pills"></div></div>
+    <div id="diff-desc"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btn-start" class="btn big">▶ はじめる（おたからをかくす）</button>
+      <button id="btn-giveup" class="btn ghost" style="display:none">こたえをみる</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="msg">「▶はじめる」をおすと、おたからがかくれるよ</div>
+    <div id="big"><div id="big-char">？</div><div id="big-temp"></div></div>
+    <div id="thermo"><div id="thermo-marker">🤖</div></div>
+    <div id="board"></div>
+    <div id="stats">
+      <span id="st-moves">👣 手数: 0</span>
+      <span id="st-hints"></span>
+      <button id="btn-hint" class="btn ghost" disabled>💡 ヒント</button>
+    </div>
+    <div id="buddy-msg"></div>
+  </div>
+
+<script src="toio.js"></script>
+<script src="tts.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ── A3マット・24マス盤面（ともだちすごろくと同じレイアウト）──
+const MAT = { xMin: 98, yMin: 142, xMax: 402, yMax: 358 };
+const COLS = 6, ROWS = 4, N_CELLS = COLS * ROWS;
+const CELL_W = (MAT.xMax - MAT.xMin) / COLS;
+const CELL_H = (MAT.yMax - MAT.yMin) / ROWS;
+const MAXD = Math.hypot(COLS - 1, ROWS - 1);          // マスどうしの最大きょり
+
+// 目じるし（ランドマーク）。ヒント①で使う
+const MARKS = { 0:'🏁', 2:'🌷', 5:'🎵', 8:'🐟', 11:'🍎', 14:'🌳', 17:'⛰️', 20:'🌙' };
+
+function cellRC(p) {   // すごろくの蛇行ならび: 0=左下 → 23=左上
+  const rb = Math.floor(p / COLS), row = ROWS - 1 - rb, w = p % COLS;
+  return { col: rb % 2 === 0 ? w : COLS - 1 - w, row };
+}
+function cellPos(p) {
+  const { col, row } = cellRC(p);
+  return { x: MAT.xMin + CELL_W * (col + 0.5), y: MAT.yMin + CELL_H * (row + 0.5) };
+}
+function posToCell(x, y) {
+  for (let p = 0; p < N_CELLS; p++) {
+    const c = cellPos(p);
+    if (Math.abs(x - c.x) < CELL_W * 0.42 && Math.abs(y - c.y) < CELL_H * 0.42) return p;
+  }
+  return -1;
+}
+function cellDist(a, b) {
+  const A = cellRC(a), B = cellRC(b);
+  return Math.hypot(A.col - B.col, A.row - B.row);
+}
+
+// ── むずかしさ ───────────────────────────────────────────────
+const DIFFS = {
+  easy:   { label: '😊 やさしい', led: true,  words: true,  hints: Infinity, moves: Infinity,
+            desc: '色/音/ことば（ほうがくつき）ぜんぶでヒント ・ 💡なんどでも' },
+  normal: { label: '🙂 ふつう',   led: true,  words: false, hints: 2, moves: Infinity,
+            desc: '色と音だけでヒント ・ 💡2かいまで' },
+  hard:   { label: '😈 むずかしい', led: false, words: false, hints: 1, moves: 8,
+            desc: '音だけ（LEDなし）・ 💡1かい ・ 8手いないにみつけて！' },
+};
+let diffKey = 'normal';
+
+// ── 状態 ─────────────────────────────────────────────────────
+let cubeYou = null, buddy = null;
+let goal = -1, playing = false;
+let visited = new Map();            // cell -> distance
+let hintsLeft = 0, hintIdx = 0, lastCell = -1;
+let recovering = false, buddyBusy = false, buddyTarget = null;
+
+// ── 音名 → MIDI / アイネ・クライネ（ごほうび曲）──────────────
+const NOTE = (() => {
+  const b = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }, m = {};
+  for (let o = 3; o <= 6; o++) for (const [k, v] of Object.entries(b)) {
+    m[`${k}${o}`] = 12 * (o + 1) + v; m[`${k}#${o}`] = 12 * (o + 1) + v + 1;
+  }
+  m.R = 128; return m;
+})();
+const EINE = (() => {
+  const beat = 60000 / 132;
+  return [
+    ['G4',1],['R',.5],['D4',.5],['G4',1],['R',.5],['D4',.5],
+    ['G4',.5],['D4',.5],['G4',.5],['B4',.5],['D5',1],['R',1],
+    ['C5',1],['R',.5],['A4',.5],['C5',1],['R',.5],['A4',.5],
+    ['C5',.5],['A4',.5],['F#4',.5],['A4',.5],['D4',1],['R',1],
+  ].map(([n, b]) => [b * beat, NOTE[n]]);
+})();
+
+// ── PCスピーカー（実機がないときの代役）──────────────────────
+let AC = null;
+function pcTones(seq, gain = 0.07) {
+  if (cubeYou || buddy) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    let t = AC.currentTime + 0.02;
+    for (const [ms, midi] of seq) {
+      if (midi !== 128) {
+        const o = AC.createOscillator(), g = AC.createGain();
+        o.type = 'square'; o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+        g.gain.setValueAtTime(gain, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + ms / 1000 * 0.9);
+        o.connect(g); g.connect(AC.destination);
+        o.start(t); o.stop(t + ms / 1000 * 0.92);
+      }
+      t += ms / 1000;
+    }
+  } catch (e) {}
+}
+
+// ── UI 構築 ──────────────────────────────────────────────────
+for (const [k, d] of Object.entries(DIFFS)) {
+  const b = document.createElement('button');
+  b.className = 'pill'; b.id = `pill-${k}`; b.textContent = d.label;
+  b.onclick = () => { diffKey = k; refreshPills(); if (playing) start(); };
+  $('pills').appendChild(b);
+}
+function refreshPills() {
+  for (const k of Object.keys(DIFFS)) $(`pill-${k}`).classList.toggle('on', k === diffKey);
+  $('diff-desc').textContent = DIFFS[diffKey].desc;
+}
+// 盤面は画面もマットと同じならび（上の段の左が23ばん）
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const rb = ROWS - 1 - r;
+  const p = rb * COLS + (rb % 2 === 0 ? c : COLS - 1 - c);
+  const b = document.createElement('button');
+  b.className = 'cell'; b.id = `cell-${p}`;
+  b.innerHTML = `<span class="chk"></span><span class="num">${p}</span><span class="ico">${MARKS[p] || ''}</span>`;
+  b.onclick = () => onCell(p);
+  $('board').appendChild(b);
+}
+refreshPills();
+
+function refreshBoard() {
+  for (let p = 0; p < N_CELLS; p++) {
+    const t = $(`cell-${p}`);
+    t.classList.remove('cur', 'goal');
+    t.style.background = ''; t.querySelector('.chk').textContent = '';
+  }
+}
+
+// ── 接続 ─────────────────────────────────────────────────────
+$('btn-you').onclick = async () => {
+  try {
+    $('msg').textContent = '🔎 さがすキューブ 接続中…';
+    cubeYou = await toioManager.addCube($('id-you').value);
+    $('btn-you').textContent = `✓ ${cubeYou.name}`;
+    cubeYou.on('position', pos => {
+      const p = posToCell(pos.x, pos.y);
+      if (p < 0 || p === lastCell) return;      // マスが変わった時だけ反応
+      lastCell = p;
+      if (playing) onCell(p);
+    });
+    cubeYou.on('matMissed', () => {             // もちあげたら同じマスでも再判定OKに
+      lastCell = -1;
+      if (playing) $('big-temp').textContent = '…つぎのマスへ！';
+    });
+    cubeYou.on('disconnect', () => { cubeYou = null; $('btn-you').textContent = 'つなぐ'; });
+    await cubeYou.setLED(232, 163, 61, 0);
+    await cubeYou.playSoundEffect(0);
+    $('msg').textContent = `✓ ${cubeYou.name} OK！「▶はじめる」でスタート`;
+  } catch (e) { $('msg').textContent = `接続できず: ${e.name}（電源・他タブ・IDを確認）`; }
+};
+
+$('btn-buddy').onclick = async () => {
+  try {
+    $('buddy-msg').textContent = '🤖 おうえんキューブ 接続中…';
+    buddy = await toioManager.addCube($('id-buddy').value);
+    $('btn-buddy').textContent = `✓ ${buddy.name}`;
+    buddy.on('matMissed', () => { if (!recovering) recoverToMat(); });   // カメラがマット外を検知
+    buddy.on('disconnect', () => { buddy = null; $('btn-buddy').textContent = 'つなぐ'; });
+    await buddy.setLED(89, 193, 232, 0);
+    await buddy.playSoundEffect(0);
+    $('buddy-msg').textContent = '🤖 おうえんキューブ OK！マットのすきなところに おいてね';
+  } catch (e) { $('buddy-msg').textContent = `🤖 接続できず: ${e.name}`; }
+};
+
+// ── マット外からの自動復帰（おなかのカメラ = 光学センサー）────
+async function recoverToMat() {
+  if (!buddy || recovering) return;
+  recovering = true; buddyTarget = null;
+  $('buddy-msg').textContent = '🤖 マットのそとに出ちゃった！じぶんでもどるね…';
+  TTS.speak('おっとっと、もどるね！');
+  try { await buddy.stop(); } catch (e) {}
+  for (let i = 0; i < 5 && buddy && !buddy.onMat; i++) {
+    try {
+      await buddy.move(-26, -26, 650);            // まず後退（出たルートを引き返す）
+      await sleep(320);
+      if (!buddy || buddy.onMat) break;
+      await buddy.move(32, -32, 260);             // だめなら少し向きをかえて前へ
+      await buddy.move(30, 30, 480);
+      await sleep(320);
+    } catch (e) { break; }
+  }
+  if (buddy && buddy.onMat) {
+    const sx = clamp(buddy.position.x, MAT.xMin + 60, MAT.xMax - 60);
+    const sy = clamp(buddy.position.y, MAT.yMin + 60, MAT.yMax - 60);
+    try { await buddy.moveTo(sx, sy, null, 50, 'POS_ONLY'); } catch (e) {}
+    $('buddy-msg').textContent = '🤖 マットにもどれたよ！';
+    TTS.speak('ただいま！');
+    buddy.playSoundEffect(1).catch(() => {});
+  } else if (buddy) {
+    $('buddy-msg').textContent = '🤖 うまくもどれない…てで マットにもどしてあげてね';
+    TTS.speak('たすけて〜、てで もどして？');
+  }
+  recovering = false;
+}
+
+// ── おうえんキューブ: ヒントで おたからのほうへ一歩あるく ────
+async function buddyCompass() {
+  if (!buddy || recovering || goal < 0 || !buddy.onMat) return;
+  const g = cellPos(goal);
+  const bx = buddy.position.x, by = buddy.position.y;
+  const len = Math.hypot(g.x - bx, g.y - by);
+  if (len < 30) return;                                 // もうおたからのそば
+  const step = Math.min(35, len - 15);
+  const tx = clamp(bx + (g.x - bx) / len * step, MAT.xMin + 20, MAT.xMax - 20);
+  const ty = clamp(by + (g.y - by) / len * step, MAT.yMin + 20, MAT.yMax - 20);
+  buddyTarget = { x: tx, y: ty };
+  if (buddyBusy) return;
+  buddyBusy = true;
+  while (buddyTarget && buddy && !recovering) {
+    const t = buddyTarget; buddyTarget = null;
+    try { await buddy.moveTo(t.x, t.y, null, 45, 'POS_ONLY'); } catch (e) {}
+  }
+  buddyBusy = false;
+}
+
+// ── ゲーム進行 ───────────────────────────────────────────────
+$('btn-start').onclick = start;
+$('btn-hint').onclick = giveHint;
+$('btn-giveup').onclick = () => finish(false, 'こたえをみた');
+
+function start() {
+  const d = DIFFS[diffKey];
+  goal = Math.floor(Math.random() * N_CELLS);
+  playing = true;
+  visited.clear(); hintsLeft = d.hints; hintIdx = 0; lastCell = -1;
+  refreshBoard();
+  $('big-char').textContent = '？'; $('big-temp').textContent = '';
+  $('btn-hint').disabled = false;
+  $('btn-giveup').style.display = 'inline-block';
+  $('btn-start').textContent = '🔁 やりなおす（かくしなおす）';
+  $('msg').textContent = '🕵️ かくしたよ！キューブをすきなマスにのせてさがして！';
+  $('thermo-marker').style.left = '8%';
+  updateStats();
+  TTS.speak('おたから、かくしたよ！さがしてみて！');
+  cubeYou?.setLED(232, 163, 61, 0).catch(() => {});
+}
+
+function heatOf(dist) { return 1 - dist / MAXD; }
+function tempWord(dist) {
+  if (dist <= 1.5) return ['🔥 めちゃくちゃ あつい！！', 'すごくあついよ！'];
+  if (dist <= 2.5) return ['☀️ あつい！', 'あついよ！'];
+  if (dist <= 3.8) return ['🌤 ちょっと あたたかい', 'ちょっとあたたかいかも'];
+  return ['❄️ つめたい…', 'つめたーい'];
+}
+function dirWord(from) {
+  const A = cellRC(from), B = cellRC(goal);
+  const dc = B.col - A.col, dr = B.row - A.row;
+  let w = '';
+  if (dr <= -1) w += 'うえ'; else if (dr >= 1) w += 'した';
+  if (dc >= 1) w += w ? 'の みぎ' : 'みぎ'; else if (dc <= -1) w += w ? 'の ひだり' : 'ひだり';
+  return w;
+}
+
+async function onCell(p) {
+  if (!playing) { $('msg').textContent = 'まず「▶はじめる」をおしてね！'; return; }
+  const d = DIFFS[diffKey];
+  const isNew = !visited.has(p);
+  const dist = cellDist(p, goal);
+  if (isNew) visited.set(p, dist);
+  updateStats();
+
+  for (let q = 0; q < N_CELLS; q++) $(`cell-${q}`).classList.remove('cur');
+  $(`cell-${p}`).classList.add('cur');
+  $('big-char').textContent = `${MARKS[p] || '⬜'} ${p}`;
+
+  if (dist === 0) { win(); return; }
+
+  const heat = heatOf(dist);
+  const [tempTxt, tempSay] = tempWord(dist);
+  $('big-temp').textContent = tempTxt;
+  $('msg').textContent = `${p}ばんのマス… ${tempTxt}`;
+  $('thermo-marker').style.left = `${8 + heat * 84}%`;
+  const tl = $(`cell-${p}`);
+  tl.querySelector('.chk').textContent = '✓';
+  if (d.led) tl.style.background = heatColorCSS(heat);
+
+  if (d.led) {
+    const [r, g, b] = heatRGB(heat);
+    cubeYou?.setLED(r, g, b, 0).catch(() => {});
+    if (!recovering) buddy?.setLED(r, g, b, 0).catch(() => {});
+  }
+  const seq = beepSeq(heat);
+  cubeYou?.playMelody(seq).catch(() => {});
+  if (!cubeYou && !recovering) buddy?.playMelody(seq).catch(() => {});
+  pcTones(seq);
+  if (d.words) {
+    const w = dirWord(p);
+    TTS.speak(`${p}ばん。${tempSay}。${w ? `おたからは もっと ${w}！` : ''}`);
+  }
+
+  if (isNew && visited.size >= d.moves && playing) finish(false, `${d.moves}手 つかいきっちゃった`);
+}
+
+function beepSeq(heat) {
+  const note = 57 + Math.round(heat * 27);
+  const n = 1 + Math.round(heat * 3);
+  const seq = [];
+  for (let k = 0; k < n; k++) { seq.push([110, note, 200]); seq.push([70, 128]); }
+  return seq;
+}
+function heatRGB(heat) {
+  return [Math.round(60 + heat * 195), Math.round(140 - heat * 60), Math.round(255 - heat * 195)];
+}
+function heatColorCSS(heat) {
+  const [r, g, b] = heatRGB(heat);
+  return `rgba(${r},${g},${b},0.35)`;
+}
+
+// ── ヒント ───────────────────────────────────────────────────
+function giveHint() {
+  if (!playing) return;
+  if (hintsLeft <= 0) { $('msg').textContent = '💡 ヒントは もうつかえないよ…'; return; }
+  let text;
+  if (hintIdx === 0) {
+    text = MARKS[goal] ? 'おたからは 目じるし（え）のあるマス！' : 'おたからは なにもない マス！';
+  } else if (hintIdx === 1) {
+    text = cellRC(goal).row <= 1 ? 'おたからは うえ半分（うえ2だん）！' : 'おたからは した半分（した2だん）！';
+  } else {
+    let best = null;
+    for (const [q, dist] of visited) if (best === null || dist < visited.get(best)) best = q;
+    text = best === null ? 'まず どこかのマスに のせてみて！'
+                         : `いままでで いちばん ちかかったのは ${best}ばん！`;
+  }
+  hintIdx = (hintIdx + 1) % 3;
+  if (hintsLeft !== Infinity) hintsLeft--;
+  $('msg').textContent = `💡 ${text}`;
+  TTS.speak(text);
+  if (buddy) { $('buddy-msg').textContent = '🤖 こっちだよ！（おたからのほうへ 一歩）'; buddyCompass(); }
+  updateStats();
+}
+
+function updateStats() {
+  $('st-moves').textContent = `👣 手数: ${visited.size}${DIFFS[diffKey].moves !== Infinity && playing ? ` / ${DIFFS[diffKey].moves}` : ''}`;
+  $('st-hints').textContent = hintsLeft === Infinity ? '💡 ヒントむげん' :
+    playing ? `💡 のこりヒント: ${hintsLeft}` : '';
+}
+
+// ── クリア / ざんねん ────────────────────────────────────────
+async function win() {
+  playing = false;
+  $(`cell-${goal}`).classList.add('goal');
+  $('big-char').textContent = `💎 ${goal} 🏆`;
+  $('big-temp').textContent = 'おたから はっけん！！';
+  $('msg').textContent = `🎉 クリア！おたからは ${goal}ばんのマスだった！（手数 ${visited.size}）ごほうびえんそう♪`;
+  $('btn-giveup').style.display = 'none'; $('btn-hint').disabled = true;
+  $('thermo-marker').style.left = '92%';
+  updateStats(); confettiRain();
+  TTS.speak(`やったー！おたからは、${goal}ばんのマス！アイネクライネで おいわいだ！`);
+  cubeYou?.playMelody(EINE, 2).catch(() => {});
+  if (!recovering) buddy?.playMelody(EINE, 2).catch(() => {});
+  if (!cubeYou && !buddy) pcTones([...EINE, ...EINE], 0.09);
+  rainbow(cubeYou); rainbow(buddy);
+  if (buddy && !recovering) {
+    try {
+      for (let k = 0; k < 6 && buddy; k++) await buddy.move(k % 2 ? 55 : -55, k % 2 ? -55 : 55, 420);
+      await buddy?.stop();
+    } catch (e) {}
+  }
+}
+
+function finish(won, reason) {
+  playing = false;
+  $(`cell-${goal}`).classList.add('goal');
+  $('msg').textContent = `😢 ${reason}… おたからは ${goal}ばんのマスだった！「▶はじめる」でもういっかい！`;
+  $('big-temp').textContent = '';
+  $('btn-giveup').style.display = 'none'; $('btn-hint').disabled = true;
+  updateStats();
+  TTS.speak(`ざんねん！おたからは、${goal}ばんのマスだったよ。もういっかい、あそぼ？`);
+  cubeYou?.playSoundEffect(2).catch(() => {});
+}
+
+async function rainbow(cube) {
+  if (!cube) return;
+  for (let t = 0; t < 16; t++) {
+    const h = (t * 40) % 360, c = hsl2rgb(h);
+    try { await cube.setLED(c[0], c[1], c[2], 170); } catch (e) { return; }
+  }
+  cube.setLED(255, 215, 0, 0).catch(() => {});
+}
+function hsl2rgb(h) {   // s=1, l=0.5 の標準式
+  const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (0.5 - 0.5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)];
+}
+
+function confettiRain() {
+  const cols = ['#FF6FA5', '#59C1E8', '#E8A33D', '#7FD8A4', '#B78BE8'];
+  for (let i = 0; i < 70; i++) {
+    const s = document.createElement('span');
+    s.className = 'cf';
+    s.style.left = `${Math.random() * 100}vw`;
+    s.style.background = cols[i % cols.length];
+    s.style.animationDuration = `${2.4 + Math.random() * 1.8}s`;
+    s.style.animationDelay = `${Math.random() * 0.8}s`;
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 5200);
+  }
+}
+</script>
+</body>
+</html>
