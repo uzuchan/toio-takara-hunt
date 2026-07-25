@@ -54,6 +54,11 @@
   .cell .ico { font-size:22px; line-height:1; min-height:24px; }
   .cell .num { position:absolute; right:6px; top:4px; font-size:10px; color:#B7A893; }
   .cell .chk { position:absolute; left:6px; top:4px; font-size:11px; }
+  .cell .lbl { font-size:9px; color:#7A6D5F; line-height:1; min-height:10px; }
+  .cell .arr { position:absolute; font-size:11px; color:#C9B896; z-index:1; pointer-events:none; }
+  .heart { position:fixed; font-size:18px; color:#FF5A8C; z-index:99; pointer-events:none;
+           animation-name:heartup; animation-timing-function:ease-out; animation-fill-mode:forwards; }
+  @keyframes heartup { to { transform:translateY(-90px); opacity:0; } }
   .cell.cur { outline:3px solid var(--gold); animation:pulse 1s infinite; }
   .cell.goal { background:#FFE9A8 !important; border-color:var(--gold); }
   @keyframes pulse { 50% { transform:scale(1.05); } }
@@ -133,8 +138,17 @@ const CELL_W = (MAT.xMax - MAT.xMin) / COLS;
 const CELL_H = (MAT.yMax - MAT.yMin) / ROWS;
 const MAXD = Math.hypot(COLS - 1, ROWS - 1);          // マスどうしの最大きょり
 
-// 目じるし（ランドマーク）。ヒント①で使う
-const MARKS = { 0:'🏁', 3:'🌷', 7:'🎵', 11:'🐟', 15:'🍎', 19:'🌳', 23:'⛰️', 27:'🌙', 31:'⭐' };
+// ともだちすごろくと同じマスタイプ（踏むとお楽しみ演出。ルールには影響なし）
+const TYPE_INFO = {
+  start: { icon:'🏁', label:'スタート',   col:'#EFE3CF' },
+  song:  { icon:'🎵', label:'うた',       col:'#D9C9F5' },
+  dance: { icon:'💃', label:'ダンス',     col:'#C9E8F5' },
+  nade:  { icon:'💗', label:'なでなで',   col:'#FCD7E4' },
+  jump:  { icon:'🚀', label:'ロケット',   col:'#CFF0D8' },
+  rest:  { icon:'💤', label:'ひとやすみ', col:'#E4E0DA' },
+};
+const CELL_TYPE = { 0:'start', 3:'dance', 7:'song', 11:'nade', 15:'jump', 19:'rest', 23:'song', 27:'dance', 31:'nade' };
+const cellIcon = p => CELL_TYPE[p] ? TYPE_INFO[CELL_TYPE[p]].icon : '';
 
 function cellRC(p) {   // すごろくの蛇行ならび: 0=左下 → 34=右上（5段なので終点は右）
   const rb = Math.floor(p / COLS), row = ROWS - 1 - rb, w = p % COLS;
@@ -230,19 +244,34 @@ for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   const p = rb * COLS + (rb % 2 === 0 ? c : COLS - 1 - c);
   const b = document.createElement('button');
   b.className = 'cell'; b.id = `cell-${p}`;
-  b.innerHTML = `<span class="chk"></span><span class="num">${p}</span><span class="ico">${MARKS[p] || ''}</span>`;
+  const t = CELL_TYPE[p] ? TYPE_INFO[CELL_TYPE[p]] : null;
+  b.innerHTML = `<span class="chk"></span><span class="num">${p}</span>
+    <span class="ico">${t ? t.icon : ''}</span><span class="lbl">${t ? t.label : ''}</span>`;
   b.onclick = () => onCell(p);
   $('board').appendChild(b);
 }
+// すごろくの経路矢印（蛇行のむき）
+for (let p = 0; p < N_CELLS - 1; p++) {
+  const a = cellRC(p), b2 = cellRC(p + 1);
+  const s2 = document.createElement('span');
+  s2.className = 'arr';
+  if (b2.col > a.col)      { s2.textContent = '▸'; s2.style.right = '-9px'; s2.style.top = '50%'; s2.style.transform = 'translateY(-50%)'; }
+  else if (b2.col < a.col) { s2.textContent = '◂'; s2.style.left  = '-9px'; s2.style.top = '50%'; s2.style.transform = 'translateY(-50%)'; }
+  else                     { s2.textContent = '▴'; s2.style.top = '-11px'; s2.style.left = '50%'; s2.style.transform = 'translateX(-50%)'; }
+  $(`cell-${p}`).appendChild(s2);
+}
 refreshPills();
 
-function refreshBoard() {
+function refreshBoard() {   // ※ 初回は下の即時呼び出しで塗る
   for (let p = 0; p < N_CELLS; p++) {
     const t = $(`cell-${p}`);
     t.classList.remove('cur', 'goal');
-    t.style.background = ''; t.querySelector('.chk').textContent = '';
+    t.style.background = CELL_TYPE[p] ? TYPE_INFO[CELL_TYPE[p]].col : '';
+    t.querySelector('.chk').textContent = '';
   }
 }
+
+refreshBoard();
 
 // ── 接続 ─────────────────────────────────────────────────────
 $('btn-you').onclick = async () => {
@@ -379,7 +408,7 @@ async function onCell(p) {
 
   for (let q = 0; q < N_CELLS; q++) $(`cell-${q}`).classList.remove('cur');
   $(`cell-${p}`).classList.add('cur');
-  $('big-char').textContent = `${MARKS[p] || '⬜'} ${p}`;
+  $('big-char').textContent = `${cellIcon(p) || '⬜'} ${p}`;
 
   if (dist === 0) { win(); return; }
 
@@ -406,7 +435,40 @@ async function onCell(p) {
     TTS.speak(`${p}ばん。${tempSay}。${w ? `おたからは もっと ${w}！` : ''}`);
   }
 
+  if (isNew && CELL_TYPE[p]) flavorEvent(CELL_TYPE[p], p);   // お楽しみ演出（ルールに影響なし）
+
   if (isNew && visited.size >= d.moves && playing) finish(false, `${d.moves}手 つかいきっちゃった`);
+}
+
+// すごろくゆずりのマス演出。手数もヒントもへらない、ただのおたのしみ
+function flavorEvent(type, p) {
+  const jingle = notes => setTimeout(() => {   // 温度ビープが終わってから鳴らす
+    const seq = notes.map(([n, ms]) => [ms, NOTE[n], 180]);
+    cubeYou?.playMelody(seq).catch(() => {});
+    if (!cubeYou) pcTones(seq);
+  }, 900);
+  if (type === 'song')  { $('msg').textContent += '｜🎵 うたのマス！'; jingle([['G4',140],['B4',140],['D5',260]]); }
+  if (type === 'jump')  { $('msg').textContent += '｜🚀 ロケットマス！'; jingle([['C4',90],['E4',90],['G4',90],['C5',220]]); }
+  if (type === 'rest')  { $('msg').textContent += '｜💤 ひとやすみ…'; jingle([['E4',260],['C4',380]]); }
+  if (type === 'dance') {
+    $('msg').textContent += '｜💃 ダンスのマス！';
+    if (buddy && !recovering && !buddyBusy) {
+      (async () => { try { await buddy.move(45, -45, 350); await buddy.move(-45, 45, 350); await buddy.stop(); } catch (e) {} })();
+    }
+  }
+  if (type === 'nade') { $('msg').textContent += '｜💗 なでなでのマス！'; heartBurst(p); }
+}
+function heartBurst(p) {
+  const r = $(`cell-${p}`).getBoundingClientRect();
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement('span');
+    s.className = 'heart'; s.textContent = '♥';
+    s.style.left = `${r.left + r.width / 2 + (Math.random() - 0.5) * 40}px`;
+    s.style.top = `${r.top + r.height / 2}px`;
+    s.style.animationDuration = `${0.9 + Math.random() * 0.7}s`;
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 1800);
+  }
 }
 
 function beepSeq(heat) {
@@ -430,7 +492,7 @@ function giveHint() {
   if (hintsLeft <= 0) { $('msg').textContent = '💡 ヒントは もうつかえないよ…'; return; }
   let text;
   if (hintIdx === 0) {
-    text = MARKS[goal] ? 'おたからは 目じるし（え）のあるマス！' : 'おたからは なにもない マス！';
+    text = CELL_TYPE[goal] ? 'おたからは いろつきの イベントマス！' : 'おたからは しろいマス！';
   } else if (hintIdx === 1) {
     const gr = cellRC(goal).row;
     text = gr <= 1 ? 'おたからは うえの2だん！' : gr >= 3 ? 'おたからは したの2だん！' : 'おたからは まんなかの だん！';
